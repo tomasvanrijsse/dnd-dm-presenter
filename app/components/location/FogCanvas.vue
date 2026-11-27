@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FogSelectionMode, LocationView, Point, RevealArea } from '~/types/locationDisplay'
+import type { FogSelectionMode, LocationMarker, LocationView, Point, RevealArea } from '~/types/locationDisplay'
 
 // `image` is a resolved, renderable src — the parent resolves the stored image reference.
 const props = withDefaults(defineProps<{
@@ -10,14 +10,27 @@ const props = withDefaults(defineProps<{
   mode: 'dm-preview' | 'true-fog'
   interactive?: boolean
   selectionMode?: FogSelectionMode
+  markers?: LocationMarker[]
+  selectedMarkerId?: string | null
+  placingMarker?: boolean
 }>(), {
-  selectionMode: 'rect'
+  selectionMode: 'rect',
+  markers: () => [],
+  selectedMarkerId: null
 })
 
 const emit = defineEmits<{
   'reveal': [area: RevealArea]
   'update:view': [view: LocationView]
+  'place-marker': [point: Point]
+  'select-marker': [id: string]
+  'move-marker': [id: string, point: Point]
 }>()
+
+const DM_MARKER_SIZE_PX = 26
+const PRESENT_MARKER_MIN_SIZE_PX = 22
+const PRESENT_MARKER_WIDTH_FRACTION = 0.028
+const MARKER_DRAG_THRESHOLD_PX = 4
 
 const STROKE_WIDTH_PX = 2
 const DASH_PX = [6, 4]
@@ -65,6 +78,10 @@ const cursorClass = computed(() => {
     return viewport.isPanning.value ? 'cursor-grabbing' : 'cursor-grab'
   }
 
+  if (props.placingMarker) {
+    return 'cursor-copy'
+  }
+
   return 'cursor-crosshair'
 })
 
@@ -78,8 +95,20 @@ function onPointerDown(event: PointerEvent): void {
     return
   }
 
+  if (props.placingMarker) {
+    return
+  }
+
   canvasEl.value?.setPointerCapture(event.pointerId)
   selection.begin(event)
+}
+
+// Placing waits for the click rather than the press: the press still moves focus, which would take it straight
+// back off the title field the new marker opens with.
+function onClick(event: MouseEvent): void {
+  if (props.interactive && props.placingMarker && !viewport.panMode.value) {
+    emit('place-marker', surface.pointerToUnit(event))
+  }
 }
 
 function onPointerMove(event: PointerEvent): void {
@@ -187,6 +216,65 @@ function tracePath(ctx: CanvasRenderingContext2D, points: Point[], canvas: HTMLC
   })
 }
 
+// Markers are DOM elements over the canvas rather than drawn on it: they sit above the fog, stay crisp, and
+// take their own pointer events. On the players' screen they scale with the map so they read from a distance.
+const isPresenting = computed(() => props.mode === 'true-fog')
+
+const markerSize = computed(() => isPresenting.value
+  ? Math.max(PRESENT_MARKER_MIN_SIZE_PX, surface.displaySize.value.width * PRESENT_MARKER_WIDTH_FRACTION)
+  : DM_MARKER_SIZE_PX)
+
+// The inverse scale keeps a pin the same size on screen while the map underneath it is zoomed.
+function markerStyle(marker: LocationMarker): Record<string, string> {
+  return {
+    left: `${marker.x * 100}%`,
+    top: `${marker.y * 100}%`,
+    fontSize: `${markerSize.value}px`,
+    transform: `scale(${1 / props.view.scale})`
+  }
+}
+
+function markerPinClass(marker: LocationMarker): string {
+  const tone = marker.visible || isPresenting.value
+    ? 'border-white bg-red-600'
+    : 'border-dashed border-white/80 bg-neutral-700/90'
+  const selected = marker.id === props.selectedMarkerId ? 'ring-2 ring-amber-300' : ''
+  const cursor = props.interactive ? 'pointer-events-auto cursor-grab touch-none' : ''
+
+  return `${tone} ${selected} ${cursor}`
+}
+
+const markerDrag = ref<{ id: string, clientX: number, clientY: number, moved: boolean } | null>(null)
+
+function onMarkerPointerDown(event: PointerEvent, marker: LocationMarker): void {
+  if (!props.interactive) {
+    return
+  }
+
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  markerDrag.value = { id: marker.id, clientX: event.clientX, clientY: event.clientY, moved: false }
+  emit('select-marker', marker.id)
+}
+
+// A press only becomes a move past a small threshold, so clicking a pin to select it never nudges it.
+function onMarkerPointerMove(event: PointerEvent): void {
+  const drag = markerDrag.value
+  if (!drag) {
+    return
+  }
+
+  if (!drag.moved && Math.hypot(event.clientX - drag.clientX, event.clientY - drag.clientY) < MARKER_DRAG_THRESHOLD_PX) {
+    return
+  }
+
+  drag.moved = true
+  emit('move-marker', drag.id, surface.pointerToUnit(event))
+}
+
+function endMarkerDrag(): void {
+  markerDrag.value = null
+}
+
 watch(
   [() => props.fogEnabled, () => props.revealedAreas, () => props.mode, selection.preview],
   draw,
@@ -213,6 +301,39 @@ watch(
       @pointermove="onPointerMove"
       @pointerup="onPointerUp"
       @pointercancel="onPointerCancel"
+      @click="onClick"
     />
+
+    <div
+      v-for="(marker, index) in markers"
+      :key="marker.id"
+      class="pointer-events-none absolute size-0 select-none"
+      :style="markerStyle(marker)"
+    >
+      <div
+        class="absolute left-0 top-0 flex size-[1em] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-white shadow-md shadow-black/60"
+        :class="markerPinClass(marker)"
+        :title="interactive ? marker.title || 'Untitled marker' : undefined"
+        @pointerdown="onMarkerPointerDown($event, marker)"
+        @pointermove="onMarkerPointerMove"
+        @pointerup="endMarkerDrag"
+        @pointercancel="endMarkerDrag"
+      >
+        <span
+          v-if="!isPresenting"
+          class="text-[0.48em] font-bold leading-none"
+        >
+          {{ index + 1 }}
+        </span>
+      </div>
+
+      <div
+        v-if="marker.title"
+        class="absolute left-0 top-[0.65em] -translate-x-1/2 whitespace-nowrap rounded bg-black/75 px-[0.5em] py-[0.15em] font-medium leading-tight text-white"
+        :class="isPresenting ? 'text-[0.6em]' : 'text-[0.45em]'"
+      >
+        {{ marker.title }}
+      </div>
+    </div>
   </div>
 </template>

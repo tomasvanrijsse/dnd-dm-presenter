@@ -17,6 +17,8 @@ const locationDisplayStore = useLocationDisplayStore()
 const { activeLocationId } = storeToRefs(locationDisplayStore)
 const { getFogState, getView } = locationDisplayStore
 
+const { getMarkers } = useLocationMarkersStore()
+
 const { hydrated } = storeToRefs(useHydrationStore())
 
 const presentNpcs = computed(() => hydrated.value ? npcs.value.filter(npc => !isFlagSet(npc.id, 'away')) : [])
@@ -24,6 +26,10 @@ const displayedItems = computed(() => items.value.filter(entry => isDisplayed('i
 const activeLocation = computed(() => activeLocationId.value
   ? locations.value.find(entry => entry.id === activeLocationId.value) ?? null
   : null)
+
+const visibleMarkers = computed(() => activeLocation.value
+  ? getMarkers(activeLocation.value.id).filter(marker => marker.visible)
+  : [])
 
 const activeLocationSource = useImageSource(() => activeLocation.value?.image ?? '')
 
@@ -97,6 +103,7 @@ useHead({
           :revealed-areas="getFogState(activeLocation.id).revealedAreas"
           :fog-enabled="getFogState(activeLocation.id).fogEnabled"
           :view="getView(activeLocation.id)"
+          :markers="visibleMarkers"
           mode="true-fog"
         />
       </div>

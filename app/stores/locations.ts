@@ -22,6 +22,8 @@ export const useLocationsStore = defineStore('locations', () => {
 
     locations.value = locations.value.filter(entry => entry.id !== id)
 
+    useLocationMarkersStore().removeLocationMarkers(id)
+
     void releaseImages(removed)
   }
 

@@ -115,7 +115,7 @@ async function onPlaceMarker(point: Point): Promise<void> {
   }
 
   placingMarker.value = false
-  selectedMarkerId.value = addMarker(props.location.id, point)
+  selectedMarkerId.value = addMarker(props.location.id, point, markers.value.at(-1)?.color)
 
   await nextTick()
   titleInput.value?.inputRef?.focus()
@@ -303,7 +303,8 @@ function onViewChange(next: LocationView): void {
                 >
                   <span
                     class="flex size-5 shrink-0 items-center justify-center rounded-full text-[0.65rem] font-bold text-white"
-                    :class="marker.visible ? 'bg-red-600' : 'bg-neutral-500'"
+                    :class="marker.visible ? '' : 'opacity-50'"
+                    :style="{ backgroundColor: markerColorHex(marker.color) }"
                   >
                     {{ index + 1 }}
                   </span>
@@ -341,6 +342,23 @@ function onViewChange(next: LocationView): void {
                   class="w-full"
                   @update:model-value="patchMarker(selectedMarker.id, { title: String($event) })"
                 />
+              </UFormField>
+
+              <UFormField label="Color">
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    v-for="(color, key) in MARKER_COLORS"
+                    :key="key"
+                    type="button"
+                    class="size-6 cursor-pointer rounded-full ring-offset-2 ring-offset-default"
+                    :class="selectedMarker.color === key ? 'ring-2 ring-inverted' : ''"
+                    :style="{ backgroundColor: color.hex }"
+                    :title="color.label"
+                    :aria-label="color.label"
+                    :aria-pressed="selectedMarker.color === key"
+                    @click="patchMarker(selectedMarker.id, { color: key })"
+                  />
+                </div>
               </UFormField>
 
               <UFormField

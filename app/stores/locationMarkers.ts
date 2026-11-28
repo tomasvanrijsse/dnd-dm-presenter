@@ -1,4 +1,4 @@
-import type { LocationMarker, Point } from '~/types/locationDisplay'
+import type { LocationMarker, MarkerColor, Point } from '~/types/locationDisplay'
 
 const LOCATION_MARKERS_KEY = 'dm-presenter:location-markers'
 
@@ -14,12 +14,12 @@ export const useLocationMarkersStore = defineStore('locationMarkers', () => {
   }
 
   // New markers start hidden, so placing one never leaks it to the players' screen.
-  function addMarker(locationId: string, point: Point): string {
+  function addMarker(locationId: string, point: Point, color: MarkerColor = DEFAULT_MARKER_COLOR): string {
     const id = crypto.randomUUID()
 
     markers.value = {
       ...markers.value,
-      [locationId]: [...getMarkers(locationId), { id, x: point.x, y: point.y, title: '', note: '', visible: false }]
+      [locationId]: [...getMarkers(locationId), { id, x: point.x, y: point.y, color, title: '', note: '', visible: false }]
     }
 
     return id
@@ -69,6 +69,7 @@ function normalizeMarkerRecord(stored: Record<string, unknown>): Record<string, 
         id: entry.id,
         x: entry.x,
         y: entry.y,
+        color: isMarkerColor(entry.color) ? entry.color : DEFAULT_MARKER_COLOR,
         title: typeof entry.title === 'string' ? entry.title : '',
         note: typeof entry.note === 'string' ? entry.note : '',
         visible: entry.visible === true

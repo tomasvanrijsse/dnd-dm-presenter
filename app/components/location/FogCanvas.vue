@@ -234,14 +234,13 @@ function markerStyle(marker: LocationMarker): Record<string, string> {
   }
 }
 
+// A marker the players can't see yet keeps its colour but is dimmed and dashed in the DM's view.
 function markerPinClass(marker: LocationMarker): string {
-  const tone = marker.visible || isPresenting.value
-    ? 'border-white bg-red-600'
-    : 'border-dashed border-white/80 bg-neutral-700/90'
+  const hidden = !marker.visible && !isPresenting.value ? 'border-dashed opacity-60' : ''
   const selected = marker.id === props.selectedMarkerId ? 'ring-2 ring-amber-300' : ''
   const cursor = props.interactive ? 'pointer-events-auto cursor-grab touch-none' : ''
 
-  return `${tone} ${selected} ${cursor}`
+  return `${hidden} ${selected} ${cursor}`
 }
 
 const markerDrag = ref<{ id: string, clientX: number, clientY: number, moved: boolean } | null>(null)
@@ -311,8 +310,9 @@ watch(
       :style="markerStyle(marker)"
     >
       <div
-        class="absolute left-0 top-0 flex size-[1em] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-white shadow-md shadow-black/60"
+        class="absolute left-0 top-0 flex size-[1em] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white text-white shadow-md shadow-black/60"
         :class="markerPinClass(marker)"
+        :style="{ backgroundColor: markerColorHex(marker.color) }"
         :title="interactive ? marker.title || 'Untitled marker' : undefined"
         @pointerdown="onMarkerPointerDown($event, marker)"
         @pointermove="onMarkerPointerMove"

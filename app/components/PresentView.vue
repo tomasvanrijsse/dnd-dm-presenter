@@ -98,7 +98,7 @@ useHead({
         v-if="activeLocation"
         class="flex h-full w-full items-center justify-center overflow-hidden bg-black"
       >
-        <LocationFogCanvas
+        <LocationMap
           :image="activeLocationSource"
           :revealed-areas="getFogState(activeLocation.id).revealedAreas"
           :fog-enabled="getFogState(activeLocation.id).fogEnabled"

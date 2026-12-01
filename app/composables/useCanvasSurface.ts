@@ -54,11 +54,7 @@ export function useCanvasSurface(options: CanvasSurfaceOptions): CanvasSurface {
       return { x: 0, y: 0 }
     }
 
-    const bounds = canvas.getBoundingClientRect()
-    return {
-      x: Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width)),
-      y: Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height))
-    }
+    return unitPointIn(canvas, event)
   }
 
   function fitToContainer(): void {

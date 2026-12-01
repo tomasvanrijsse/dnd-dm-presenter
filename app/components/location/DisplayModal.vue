@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Location } from '~/types/location'
-import type { FogSelectionMode, LocationView, RevealArea } from '~/types/locationDisplay'
+import type { FogSelectionMode, LocationView, Point, RevealArea } from '~/types/locationDisplay'
 
 const props = defineProps<{ location: Location | null }>()
 
@@ -14,6 +14,13 @@ const { isActive, showLocation, hideLocation, getFogState, getView, setView, add
 
 const { removeLocation } = useLocationsStore()
 
+const { getMarkers, addMarker, updateMarker } = useLocationMarkersStore()
+
+const markers = computed(() => props.location ? getMarkers(props.location.id) : [])
+const placingMarker = ref(false)
+const selectedMarkerId = ref<string | null>(null)
+const markerPanel = useTemplateRef('markerPanel')
+
 const confirmingDelete = ref(false)
 
 const stageEl = ref<HTMLElement | null>(null)
@@ -23,9 +30,15 @@ const imageSource = useImageSource(() => props.location?.image ?? '')
 
 const view = computed(() => props.location ? getView(props.location.id) : { scale: 1, offsetX: 0, offsetY: 0 })
 
-const selectionHint = computed(() => selectionMode.value === 'freeform'
-  ? 'Draw a loop and release on the start dot to reveal it'
-  : 'Drag a square to reveal it')
+const selectionHint = computed(() => {
+  if (placingMarker.value) {
+    return 'Click the map to place the marker'
+  }
+
+  return selectionMode.value === 'freeform'
+    ? 'Draw a loop and release on the start dot to reveal it'
+    : 'Drag a square to reveal it'
+})
 
 function focusStage(): void {
   stageEl.value?.focus()
@@ -33,6 +46,8 @@ function focusStage(): void {
 
 watch(() => props.location, async (location) => {
   confirmingDelete.value = false
+  placingMarker.value = false
+  selectedMarkerId.value = null
 
   if (!location) {
     return
@@ -53,6 +68,7 @@ function onClearFog(id: string): void {
 }
 
 function onSelectionMode(mode: FogSelectionMode): void {
+  placingMarker.value = false
   setSelectionMode(mode)
   focusStage()
 }
@@ -86,6 +102,28 @@ function onToggleDisplay(id: string): void {
   focusStage()
 }
 
+function onTogglePlacing(): void {
+  placingMarker.value = !placingMarker.value
+  focusStage()
+}
+
+// Placing is one-shot: the tool drops back to revealing fog, and the new marker's title is ready to type.
+function onPlaceMarker(point: Point): void {
+  if (!props.location) {
+    return
+  }
+
+  placingMarker.value = false
+  selectedMarkerId.value = addMarker(props.location.id, point, markers.value.at(-1)?.color)
+  void markerPanel.value?.focusTitle()
+}
+
+function onMoveMarker(id: string, point: Point): void {
+  if (props.location) {
+    updateMarker(props.location.id, id, point)
+  }
+}
+
 function onViewChange(next: LocationView): void {
   if (props.location) {
     setView(props.location.id, next)
@@ -97,7 +135,7 @@ function onViewChange(next: LocationView): void {
   <UModal
     :open="location !== null"
     title="Display location"
-    :ui="{ content: 'sm:max-w-3xl' }"
+    :ui="{ content: 'sm:max-w-6xl' }"
     @update:open="value => { if (!value) emit('close') }"
     @after:enter="focusStage"
   >
@@ -160,6 +198,17 @@ function onViewChange(next: LocationView): void {
             </UButton>
 
             <UButton
+              :color="placingMarker ? 'primary' : 'neutral'"
+              :variant="placingMarker ? 'solid' : 'subtle'"
+              icon="i-lucide-map-pin-plus"
+              title="Place a marker on the map"
+              :aria-pressed="placingMarker"
+              @click="onTogglePlacing"
+            >
+              Marker
+            </UButton>
+
+            <UButton
               class="ml-auto"
               :color="isActive(location.id) ? 'primary' : 'neutral'"
               :variant="isActive(location.id) ? 'solid' : 'subtle'"
@@ -181,21 +230,35 @@ function onViewChange(next: LocationView): void {
           </span>
         </div>
 
-        <div
-          ref="stageEl"
-          tabindex="-1"
-          class="flex max-h-[60vh] items-center justify-center overflow-hidden rounded-lg bg-black/80 p-2 outline-none"
-        >
-          <LocationFogCanvas
-            :image="imageSource"
-            :revealed-areas="fogState.revealedAreas"
-            :fog-enabled="fogState.fogEnabled"
-            :view="view"
-            :selection-mode="selectionMode"
-            mode="dm-preview"
-            interactive
-            @reveal="onReveal"
-            @update:view="onViewChange"
+        <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div
+            ref="stageEl"
+            tabindex="-1"
+            class="flex max-h-[60vh] items-center justify-center overflow-hidden rounded-lg bg-black/80 p-2 outline-none"
+          >
+            <LocationMap
+              :image="imageSource"
+              :revealed-areas="fogState.revealedAreas"
+              :fog-enabled="fogState.fogEnabled"
+              :view="view"
+              :selection-mode="selectionMode"
+              :markers="markers"
+              :selected-marker-id="selectedMarkerId"
+              :placing-marker="placingMarker"
+              mode="dm-preview"
+              interactive
+              @reveal="onReveal"
+              @update:view="onViewChange"
+              @place-marker="onPlaceMarker"
+              @select-marker="selectedMarkerId = $event"
+              @move-marker="onMoveMarker"
+            />
+          </div>
+
+          <LocationMarkerPanel
+            ref="markerPanel"
+            v-model:selected-marker-id="selectedMarkerId"
+            :location-id="location.id"
           />
         </div>
       </div>

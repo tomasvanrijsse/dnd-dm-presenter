@@ -15,7 +15,7 @@ export interface CanvasSurface {
   displaySize: Ref<CanvasSize>
   toCanvasPx: (screenPx: number) => number
   canvasDistance: (a: Point, b: Point) => number
-  pointerToUnit: (event: PointerEvent) => Point
+  pointerToUnit: (event: MouseEvent) => Point
 }
 
 interface CanvasSurfaceOptions {
@@ -48,17 +48,13 @@ export function useCanvasSurface(options: CanvasSurfaceOptions): CanvasSurface {
     return Math.hypot((a.x - b.x) * canvas.width, (a.y - b.y) * canvas.height)
   }
 
-  function pointerToUnit(event: PointerEvent): Point {
+  function pointerToUnit(event: MouseEvent): Point {
     const canvas = options.canvas.value
     if (!canvas) {
       return { x: 0, y: 0 }
     }
 
-    const bounds = canvas.getBoundingClientRect()
-    return {
-      x: Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width)),
-      y: Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height))
-    }
+    return unitPointIn(canvas, event)
   }
 
   function fitToContainer(): void {

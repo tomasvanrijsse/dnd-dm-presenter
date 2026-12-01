@@ -27,3 +27,15 @@ export interface LocationView {
   offsetX: number
   offsetY: number
 }
+
+// A pin on a location's map, positioned in the same unit (0..1) coordinates as the fog. `note` is rich-text HTML
+// for the DM only; players see the pin and its title, and only once `visible` is switched on.
+export type MarkerColor = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'black'
+
+export interface LocationMarker extends Point {
+  id: string
+  color: MarkerColor
+  title: string
+  note: string
+  visible: boolean
+}

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import type { FogSelectionMode, LocationView, Point, RevealArea } from '~/types/locationDisplay'
+// The map as both screens show it: the image, the zoom/pan transform, the fog canvas on top of it, and the marker
+// layer above the fog. Fog gestures and marker placement both start on the canvas; dragging pins is the layer's.
+import type { FogSelectionMode, LocationMarker, LocationView, Point, RevealArea } from '~/types/locationDisplay'
 
 // `image` is a resolved, renderable src — the parent resolves the stored image reference.
 const props = withDefaults(defineProps<{
@@ -10,13 +12,21 @@ const props = withDefaults(defineProps<{
   mode: 'dm-preview' | 'true-fog'
   interactive?: boolean
   selectionMode?: FogSelectionMode
+  markers?: LocationMarker[]
+  selectedMarkerId?: string | null
+  placingMarker?: boolean
 }>(), {
-  selectionMode: 'rect'
+  selectionMode: 'rect',
+  markers: () => [],
+  selectedMarkerId: null
 })
 
 const emit = defineEmits<{
   'reveal': [area: RevealArea]
   'update:view': [view: LocationView]
+  'place-marker': [point: Point]
+  'select-marker': [id: string]
+  'move-marker': [id: string, point: Point]
 }>()
 
 const STROKE_WIDTH_PX = 2
@@ -65,6 +75,10 @@ const cursorClass = computed(() => {
     return viewport.isPanning.value ? 'cursor-grabbing' : 'cursor-grab'
   }
 
+  if (props.placingMarker) {
+    return 'cursor-copy'
+  }
+
   return 'cursor-crosshair'
 })
 
@@ -78,8 +92,20 @@ function onPointerDown(event: PointerEvent): void {
     return
   }
 
+  if (props.placingMarker) {
+    return
+  }
+
   canvasEl.value?.setPointerCapture(event.pointerId)
   selection.begin(event)
+}
+
+// Placing waits for the click rather than the press: the press still moves focus, which would take it straight
+// back off the title field the new marker opens with.
+function onClick(event: MouseEvent): void {
+  if (props.interactive && props.placingMarker && !viewport.panMode.value) {
+    emit('place-marker', surface.pointerToUnit(event))
+  }
 }
 
 function onPointerMove(event: PointerEvent): void {
@@ -213,6 +239,18 @@ watch(
       @pointermove="onPointerMove"
       @pointerup="onPointerUp"
       @pointercancel="onPointerCancel"
+      @click="onClick"
+    />
+
+    <LocationMarkerLayer
+      :markers="markers"
+      :scale="view.scale"
+      :map-width="surface.displaySize.value.width"
+      :presenting="mode === 'true-fog'"
+      :interactive="interactive"
+      :selected-marker-id="selectedMarkerId"
+      @select="emit('select-marker', $event)"
+      @move="(id, point) => emit('move-marker', id, point)"
     />
   </div>
 </template>
